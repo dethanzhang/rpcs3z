@@ -561,10 +561,38 @@ void run_platform_sanity_checks()
 #endif
 }
 
+static bool handle_dimg_command_line(int argc, char** argv)
+{
+#ifdef _WIN32
+	// mainCRTStartup supplies narrow argv in the system code page. fs::file expects
+	// UTF-8, so get the original Unicode paths before Qt initializes. Keep Qt's argv intact.
+	int count = 0;
+	if (LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &count))
+	{
+		std::vector<std::string> args;
+		args.reserve(count);
+		for (int i = 0; i < count; ++i)
+		{
+			args.emplace_back(wchar_to_utf8(wide[i]));
+		}
+		LocalFree(wide);
+
+		std::vector<char*> utf8;
+		utf8.reserve(args.size() + 1);
+		for (auto& arg : args)
+		{
+			utf8.push_back(arg.data());
+		}
+		utf8.push_back(nullptr);
+		return dimg::handle_command_line(count, utf8.data());
+	}
+#endif
+	return dimg::handle_command_line(argc, argv);
+}
+
 int run_rpcs3(int argc, char** argv)
 {
-	// Handle --activate / --diag / --reset-key before anything else.
-	if (dimg::handle_command_line(argc, argv))
+	if (handle_dimg_command_line(argc, argv))
 	{
 		return 0;
 	}
